@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Комната подростка — 3D</title>
+<style>
+  body { margin: 0; overflow: hidden; font-family: system-ui, sans-serif; background:#111; }
+  #ui {
+    position: fixed; top: 12px; left: 12px; z-index: 10;
+    background: rgba(20,20,25,0.85); color:#fff; padding: 12px 14px;
+    border-radius: 10px; backdrop-filter: blur(6px);
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  #ui h3 { margin: 0 0 8px; font-size: 13px; opacity: 0.7; font-weight: 500; }
+  #ui button {
+    display:block; margin: 4px 0; padding: 6px 10px; width: 100%;
+    background:#2a2f3a; color:#fff; border:1px solid #3a4050;
+    border-radius: 6px; cursor:pointer; font-size:13px; text-align:left;
+    transition: background .15s;
+  }
+  #ui button:hover { background:#3a4050; }
+  #ui button.active { background:#4a7dff; border-color:#6a9dff; }
+  #hint {
+    position: fixed; bottom: 12px; left: 12px; z-index:10;
+    color:#aaa; font-size:12px; background: rgba(0,0,0,0.5);
+    padding: 6px 10px; border-radius: 6px;
+  }
+</style>
+</head>
+<body>
+<div id="ui">
+  <h3>СТЕНЫ</h3>
+  <button data-mode="all" class="active">Все 4 стены</button>
+  <button data-mode="back">Только задняя</button>
+  <button data-mode="floor">Только пол</button>
+</div>
+<div id="hint">ЛКМ — вращать · Колесо — зум · ПКМ — двигать</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a1d24);
+
+const aspect = window.innerWidth / window.innerHeight;
+const d = 7;
+const camera = new THREE.OrthographicCamera(-d*aspect, d*aspect, d, -d, 0.1, 100);
+camera.position.set(12, 12, 12);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minZoom = 0.4;
+controls.maxZoom = 3;
+controls.maxPolarAngle = Math.PI / 2.1;
+
+const ambient = new THREE.AmbientLight(0xffffff, 0.55);
+scene.add(ambient);
+
+const sun = new THREE.DirectionalLight(0xfff1d0, 1.1);
+sun.position.set(8, 14, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -12;
+sun.shadow.camera.right = 12;
+sun.shadow.camera.top = 12;
+sun.shadow.camera.bottom = -12;
+scene.add(sun);
+
+const deskLamp = new THREE.PointLight(0xffaa55, 1.2, 8, 2);
+deskLamp.position.set(3.5, 2.6, -4.1);
+scene.add(deskLamp);
+
+const mat = {
+  floor:    new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.9 }),
+  wall:     new THREE.MeshStandardMaterial({ color: 0xe8d9b8, roughness: 0.95 }),
+  wallBack: new THREE.MeshStandardMaterial({ color: 0xd8c9a8, roughness: 0.95 }),
+  wood:     new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.8 }),
+  woodLight:new THREE.MeshStandardMaterial({ color: 0xb08860, roughness: 0.7 }),
+  door:     new THREE.MeshStandardMaterial({ color: 0x5a3a20, roughness: 0.85 }),
+  bed:      new THREE.MeshStandardMaterial({ color: 0x3a5a8a, roughness: 0.8 }),
+  pillow:   new THREE.MeshStandardMaterial({ color: 0xf0f0f0, roughness: 0.9 }),
+  blanket:  new THREE.MeshStandardMaterial({ color: 0x2a3a5a, roughness: 0.9 }),
+  metal:    new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.4, metalness: 0.8 }),
+  screen:   new THREE.MeshStandardMaterial({ color: 0x1a2a3a, emissive: 0x3a6a9a, emissiveIntensity: 0.6 }),
+  tvScreen: new THREE.MeshStandardMaterial({ color: 0x0a0a0a, emissive: 0x1a3a5a, emissiveIntensity: 0.3 }),
+  red:      new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.7 }),
+  green:    new THREE.MeshStandardMaterial({ color: 0x27ae60, roughness: 0.8 }),
+  yellow:   new THREE.MeshStandardMaterial({ color: 0xf39c12, roughness: 0.7 }),
+  white:    new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.6 }),
+  black:    new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.5 }),
+  rug:      new THREE.MeshStandardMaterial({ color: 0x8e44ad, roughness: 1.0 }),
+};
+
+const ROOM = 10;
+const H = 6;
+const T = 0.2;
+
+const walls = { back: null, left: null, right: null, front: null, floor: null };
+
+function makeWall(w, h, d, x, y, z, material, key) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  m.position.set(x, y, z);
+  m.receiveShadow = true;
+  m.castShadow = true;
+  walls[key] = m;
+  scene.add(m);
+  return m;
+}
+
+makeWall(ROOM, T, ROOM, 0, 0, 0, mat.floor, 'floor');
+makeWall(ROOM, H, T, 0, H/2, -ROOM/2, mat.wallBack, 'back');
+makeWall(T, H, ROOM, -ROOM/2, H/2, 0, mat.wall, 'left');
+makeWall(T, H, ROOM,  ROOM/2, H/2, 0, mat.wall, 'right');
+makeWall(ROOM, H, T, 0, H/2,  ROOM/2, mat.wall, 'front');
+
+function box(w, h, d, material) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+const rug = box(4, 0.05, 3, mat.rug);
+rug.position.set(1, 0.12, 1);
+scene.add(rug);
+
+const bed = new THREE.Group();
+const bedBase = box(3, 0.6, 4.5, mat.woodLight);
+bedBase.position.set(0, 0.3, 0);
+bed.add(bedBase);
+const mattress = box(2.8, 0.3, 4.3, mat.bed);
+mattress.position.set(0, 0.75, 0);
+bed.add(mattress);
+const blanket = box(2.7, 0.15, 2.8, mat.blanket);
+blanket.position.set(0, 0.95, 0.7);
+bed.add(blanket);
+const pillow = box(2.2, 0.25, 0.8, mat.pillow);
+pillow.position.set(0, 0.95, -1.7);
+bed.add(pillow);
+const headboard = box(3, 1.4, 0.2, mat.woodLight);
+headboard.position.set(0, 0.7, -2.25);
+bed.add(headboard);
+bed.position.set(-2.5, 0.1, -2.5);
+scene.add(bed);
+
+const desk = new THREE.Group();
+const deskTop = box(3, 0.15, 1.4, mat.wood);
+deskTop.position.set(0, 1.5, 0);
+desk.add(deskTop);
+for (const [x, z] of [[-1.35,-0.55],[1.35,-0.55],[-1.35,0.55],[1.35,0.55]]) {
+  const leg = box(0.15, 1.5, 0.15, mat.wood);
+  leg.position.set(x, 0.75, z);
+  desk.add(leg);
+}
+const monitor = new THREE.Group();
+const monitorStand = box(0.3, 0.1, 0.3, mat.black);
+monitorStand.position.set(0, 0.05, 0);
+monitor.add(monitorStand);
+const monitorNeck = box(0.1, 0.4, 0.1, mat.black);
+monitorNeck.position.set(0, 0.25, 0);
+monitor.add(monitorNeck);
+const monitorScreen = box(1.6, 1, 0.1, mat.black);
+monitorScreen.position.set(0, 0.95, 0);
+monitor.add(monitorScreen);
+const screenFace = box(1.5, 0.9, 0.02, mat.screen);
+screenFace.position.set(0, 0.95, 0.06);
+monitor.add(screenFace);
+monitor.position.set(-0.5, 1.58, -0.2);
+desk.add(monitor);
+
+const keyboard = box(0.9, 0.05, 0.3, mat.black);
+keyboard.position.set(-0.5, 1.6, 0.3);
+desk.add(keyboard);
+const mouse = box(0.15, 0.05, 0.25, mat.black);
+mouse.position.set(0.3, 1.6, 0.3);
+desk.add(mouse);
+const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.25, 16), mat.red);
+mug.position.set(0.9, 1.7, 0.2);
+mug.castShadow = true;
+desk.add(mug);
+
+const lamp = new THREE.Group();
+const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.1, 16), mat.metal);
+lampBase.position.y = 0.05;
+lamp.add(lampBase);
+const lampArm = box(0.06, 0.8, 0.06, mat.metal);
+lampArm.position.set(0, 0.5, 0);
+lampArm.rotation.z = 0.2;
+lamp.add(lampArm);
+const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.3, 16, 1, true), mat.yellow);
+lampShade.position.set(0.15, 0.95, 0);
+lampShade.rotation.z = Math.PI;
+lamp.add(lampShade);
+lamp.position.set(1.0, 1.58, -0.3);
+desk.add(lamp);
+
+desk.position.set(2.5, 0.1, -3.8);
+scene.add(desk);
+
+const chair = new THREE.Group();
+const seat = box(1, 0.15, 1, mat.red);
+seat.position.set(0, 1, 0);
+chair.add(seat);
+const backrest = box(1, 1.2, 0.15, mat.red);
+backrest.position.set(0, 1.6, -0.45);
+chair.add(backrest);
+for (const [x, z] of [[-0.4,-0.4],[0.4,-0.4],[-0.4,0.4],[0.4,0.4]]) {
+  const l = box(0.1, 1, 0.1, mat.metal);
+  l.position.set(x, 0.5, z);
+  chair.add(l);
+}
+chair.position.set(2.5, 0.1, -2.2);
+chair.rotation.y = Math.PI;
+scene.add(chair);
+
+// === ИСПРАВЛЕНИЕ: Шкаф с дверцами, дверцы смотрят на дверь (к левой стене) ===
+const wardrobe = new THREE.Group();
+const wBody = box(1.8, 4, 1.2, mat.woodLight);
+wBody.position.set(0, 2, 0);
+wardrobe.add(wBody);
+// Дверцы на стороне +Z (исходно)
+const doorLine = box(0.02, 3.6, 0.02, mat.wood);
+doorLine.position.set(0, 2, 0.61);
+wardrobe.add(doorLine);
+for (const x of [-0.15, 0.15]) {
+  const h = box(0.05, 0.25, 0.05, mat.metal);
+  h.position.set(x, 2.2, 0.65);
+  wardrobe.add(h);
+}
+// Поворачиваем шкаф на -90°: дверцы (+Z) смотрят на -X (к двери на левой стене)
+wardrobe.rotation.y = -Math.PI / 2;
+// Прижимаем к правой стене: задняя стенка (была на -0.6 по Z, стала на +0.6 по X)
+wardrobe.position.set(4.4, 0.1, 1);
+scene.add(wardrobe);
+
+const shelf = new THREE.Group();
+const shelfBoard = box(2.5, 0.1, 0.5, mat.wood);
+shelf.add(shelfBoard);
+const bookColors = [mat.red, mat.green, mat.yellow, mat.bed, mat.black, mat.red, mat.green];
+let bx = -1.1;
+for (const c of bookColors) {
+  const b = box(0.18, 0.5 + Math.random()*0.2, 0.35, c);
+  b.position.set(bx, 0.3, 0);
+  shelf.add(b);
+  bx += 0.25;
+}
+shelf.position.set(0, 3.5, -4.7);
+scene.add(shelf);
+
+function makePoster(w, h, color, x, y) {
+  const p = box(w, h, 0.02, new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+  p.position.set(x, y, -4.88);
+  scene.add(p);
+}
+makePoster(1.2, 1.6, 0xe74c3c, -3, 3.8);
+makePoster(1.0, 1.0, 0x3498db, -1.5, 4.2);
+makePoster(1.4, 1.2, 0xf1c40f, 1.2, 4.5);
+
+const skateboard = new THREE.Group();
+const deck = box(0.5, 0.08, 2, mat.green);
+deck.position.y = 0.15;
+skateboard.add(deck);
+for (const z of [-0.7, 0.7]) {
+  const truck = box(0.4, 0.1, 0.15, mat.metal);
+  truck.position.set(0, 0.05, z);
+  skateboard.add(truck);
+  for (const x of [-0.18, 0.18]) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.1, 12), mat.white);
+    wheel.rotation.z = Math.PI/2;
+    wheel.position.set(x, 0.05, z);
+    skateboard.add(wheel);
+  }
+}
+skateboard.position.set(-1, 0.1, 2);
+skateboard.rotation.set(0, 0.4, 0);
+scene.add(skateboard);
+
+const guitar = new THREE.Group();
+const gBody = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), mat.woodLight);
+gBody.scale.set(1, 1.3, 0.3);
+guitar.add(gBody);
+const gNeck = box(0.15, 1.4, 0.1, mat.wood);
+gNeck.position.set(0, 1.1, 0);
+guitar.add(gNeck);
+const gHead = box(0.25, 0.35, 0.1, mat.wood);
+gHead.position.set(0, 1.95, 0);
+guitar.add(gHead);
+for (let i = -1; i <= 1; i++) {
+  const string = box(0.01, 2.2, 0.01, mat.white);
+  string.position.set(i * 0.04, 0.9, 0.06);
+  guitar.add(string);
+}
+guitar.position.set(3.3, 3.2, -4.8);
+guitar.rotation.z = 0.15;
+scene.add(guitar);
+
+const trash = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.3, 0.25, 0.6, 16, 1, true),
+  new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.8, side: THREE.DoubleSide })
+);
+trash.position.set(3.5, 0.4, -1.5);
+trash.castShadow = true;
+scene.add(trash);
+
+for (let i = 0; i < 2; i++) {
+  const shoe = box(0.3, 0.2, 0.6, i === 0 ? mat.red : mat.black);
+  shoe.position.set(-3.2 + i*0.4, 0.2, -0.2);
+  shoe.rotation.y = i*0.3 - 0.2;
+  scene.add(shoe);
+}
+
+const tvGroup = new THREE.Group();
+const tvStand = box(2.5, 0.8, 0.6, mat.woodLight);
+tvStand.position.set(0, 0.4, 0);
+tvGroup.add(tvStand);
+for (const x of [-1.1, 1.1]) {
+  const leg = box(0.15, 0.2, 0.5, mat.wood);
+  leg.position.set(x, 0.1, 0);
+  tvGroup.add(leg);
+}
+const tvFrame = box(2.2, 1.4, 0.1, mat.black);
+tvFrame.position.set(0, 1.6, 0);
+tvGroup.add(tvFrame);
+const tvScreenMesh = box(2.0, 1.2, 0.02, mat.tvScreen);
+tvScreenMesh.position.set(0, 1.6, 0.06);
+tvGroup.add(tvScreenMesh);
+const tvNeck = box(0.2, 0.3, 0.1, mat.black);
+tvNeck.position.set(0, 0.85, 0);
+tvGroup.add(tvNeck);
+tvGroup.rotation.y = Math.PI;
+tvGroup.position.set(-2.5, 0.1, 4.6);
+scene.add(tvGroup);
+
+const bookshelf = new THREE.Group();
+const shelfLevels = 4;
+const shelfWidth = 4.5;
+const shelfDepth = 0.5;
+const shelfGap = 0.8;
+const startY = 1.2;
+
+for (let i = 0; i < shelfLevels; i++) {
+  const board = box(shelfWidth, 0.1, shelfDepth, mat.woodLight);
+  board.position.set(0, startY + i * shelfGap, 0);
+  bookshelf.add(board);
+  
+  let bookX = -shelfWidth/2 + 0.3;
+  const numBooks = 6 + Math.floor(Math.random() * 4);
+  const colors = [mat.red, mat.green, mat.yellow, mat.bed, mat.black, mat.white];
+  for (let j = 0; j < numBooks; j++) {
+    const bookHeight = 0.5 + Math.random() * 0.25;
+    const bookWidth = 0.15 + Math.random() * 0.08;
+    const c = colors[Math.floor(Math.random() * colors.length)];
+    const book = box(bookWidth, bookHeight, 0.35, c);
+    book.position.set(bookX, startY + i * shelfGap + bookHeight/2 + 0.05, 0);
+    bookshelf.add(book);
+    bookX += bookWidth + 0.05;
+    if (bookX > shelfWidth/2 - 0.3) break;
+  }
+}
+for (const x of [-shelfWidth/2, shelfWidth/2]) {
+  const side = box(0.1, shelfGap * shelfLevels, shelfDepth, mat.wood);
+  side.position.set(x, startY + (shelfGap * shelfLevels)/2 - 0.2, 0);
+  bookshelf.add(side);
+}
+bookshelf.position.set(2.5, 0.1, 4.7);
+scene.add(bookshelf);
+
+const doorGroup = new THREE.Group();
+const frameTop = box(0.1, 0.1, 1.3, mat.wood);
+frameTop.position.set(0, 2.55, 0);
+doorGroup.add(frameTop);
+const frameLeft = box(0.1, 2.6, 0.1, mat.wood);
+frameLeft.position.set(0, 1.3, -0.6);
+doorGroup.add(frameLeft);
+const frameRight = box(0.1, 2.6, 0.1, mat.wood);
+frameRight.position.set(0, 1.3, 0.6);
+doorGroup.add(frameRight);
+const doorPanel = box(0.08, 2.5, 1.1, mat.door);
+doorPanel.position.set(0.02, 1.3, 0);
+doorGroup.add(doorPanel);
+for (const y of [0.5, 1.7]) {
+  const inset = box(0.02, 0.9, 0.8, mat.wood);
+  inset.position.set(0.08, y, 0);
+  doorGroup.add(inset);
+}
+const handleBase = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.08, 12), mat.metal);
+handleBase.rotation.z = Math.PI/2;
+handleBase.position.set(0.12, 1.2, 0.4);
+doorGroup.add(handleBase);
+const handleLever = box(0.25, 0.06, 0.06, mat.metal);
+handleLever.position.set(0.24, 1.2, 0.4);
+doorGroup.add(handleLever);
+const handleKnob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 12), mat.metal);
+handleKnob.position.set(0.38, 1.2, 0.4);
+doorGroup.add(handleKnob);
+doorGroup.position.set(-4.85, 0.1, 1.5);
+scene.add(doorGroup);
+
+const buttons = document.querySelectorAll('#ui button');
+buttons.forEach(btn => {
+  btn.addEventListener('click', () => {
+    buttons.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const mode = btn.dataset.mode;
+    walls.back.visible  = (mode === 'all' || mode === 'back');
+    walls.left.visible  = (mode === 'all');
+    walls.right.visible = (mode === 'all');
+    walls.front.visible = (mode === 'all');
+    walls.floor.visible = true;
+  });
+});
+
+window.addEventListener('resize', () => {
+  const a = window.innerWidth / window.innerHeight;
+  camera.left = -d*a; camera.right = d*a;
+  camera.top = d; camera.bottom = -d;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  mat.screen.emissiveIntensity = 0.5 + Math.sin(Date.now()*0.003)*0.1;
+  mat.tvScreen.emissiveIntensity = 0.25 + Math.sin(Date.now()*0.002)*0.05;
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
